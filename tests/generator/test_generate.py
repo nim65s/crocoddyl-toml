@@ -119,6 +119,23 @@ class Downstream(Temp):
             source,
         )
 
+    def test_build_function_is_declared_and_registered(self):
+        header = self.run_sample()
+        self.assertIn(
+            "std::shared_ptr<crocoddyl::ResidualModelAbstract> build(\n"
+            "    const DistanceResidualSpec& spec, "
+            "const crocoddyl_toml::ResidualArgs& args,\n"
+            "    const crocoddyl_toml::Where& where);\n",
+            header,
+        )
+        self.assertIn('#include "crocoddyl-toml/build.hpp"', header)
+        source = (self.dir / "src/types.cpp").read_text()
+        self.assertIn(
+            "erase_build<DistanceResidualSpec, crocoddyl::ResidualModelAbstract,\n"
+            "                            crocoddyl_toml::ResidualArgs>(&build)",
+            source,
+        )
+
     def test_registration_registers_the_built_ins_first(self):
         self.run_sample()
         source = (self.dir / "src/types.cpp").read_text()

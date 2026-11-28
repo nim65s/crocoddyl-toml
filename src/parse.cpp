@@ -96,10 +96,14 @@ std::string join(const std::vector<std::string>& items) {
   return out;
 }
 
+struct Entry {
+  ParseFunction parse;
+  std::any build;
+};
+
 struct Registry {
   std::mutex mutex;
-  std::map<std::string, std::map<std::string, ParseFunction, std::less<>>,
-           std::less<>>
+  std::map<std::string, std::map<std::string, Entry, std::less<>>, std::less<>>
       families;
 };
 
@@ -117,7 +121,7 @@ ParseFunction find_type(std::string_view family, std::string_view type,
   if (types == r.families.end()) return nullptr;
   for (const auto& entry : types->second) known.push_back(entry.first);
   const auto found = types->second.find(type);
-  return found == types->second.end() ? nullptr : found->second;
+  return found == types->second.end() ? nullptr : found->second.parse;
 }
 
 }  // namespace
@@ -325,7 +329,7 @@ TypedSpec default_typed(const toml::table& parent, std::string_view family,
 }
 
 void register_type(std::string_view family, std::string_view type,
-                   ParseFunction parse) {
+                   ParseFunction parse, std::any build) {
   if (std::find(kFamilies.begin(), kFamilies.end(), family) ==
       kFamilies.end()) {
     const std::vector<std::string> names(kFamilies.begin(), kFamilies.end());
@@ -336,11 +340,26 @@ void register_type(std::string_view family, std::string_view type,
   Registry& r = registry();
   std::lock_guard<std::mutex> lock(r.mutex);
   auto& types = r.families[std::string(family)];
-  if (!types.emplace(std::string(type), parse).second) {
+  if (!types.emplace(std::string(type), Entry{parse, std::move(build)})
+           .second) {
     throw std::logic_error("crocoddyl-toml: the " + std::string(family) +
                            " type \"" + std::string(type) +
                            "\" is registered twice");
   }
+}
+
+const std::any& find_build(std::string_view family, std::string_view type) {
+  Registry& r = registry();
+  std::lock_guard<std::mutex> lock(r.mutex);
+  const auto types = r.families.find(family);
+  if (types != r.families.end()) {
+    const auto found = types->second.find(type);
+    // Entries are never removed: the reference outlives the lock.
+    if (found != types->second.end()) return found->second.build;
+  }
+  throw std::logic_error("crocoddyl-toml: the " + std::string(family) +
+                         " type \"" + std::string(type) +
+                         "\" is not registered");
 }
 
 }  // namespace detail

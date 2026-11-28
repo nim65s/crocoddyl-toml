@@ -55,15 +55,16 @@ KEYWORDS = {
     "x-family",
 }
 SIZES = {"nx", "ndx", "nv", "nu", "nr"}
-# Fixed: a library adds types to these families, never new families.
-FAMILIES = (
-    "dynamics",
-    "integrator",
-    "actuation",
-    "residual",
-    "activation",
-    "constraint",
-)
+# Fixed: a library adds types to these families, never new families. For each,
+# what a type's build function returns and receives (crocoddyl-toml/build.hpp).
+FAMILIES = {
+    "dynamics": ("crocoddyl::DifferentialActionModelAbstract", "DynamicsArgs"),
+    "integrator": ("crocoddyl::ActionModelAbstract", "IntegratorArgs"),
+    "actuation": ("crocoddyl::ActuationModelAbstract", "ActuationArgs"),
+    "residual": ("crocoddyl::ResidualModelAbstract", "ResidualArgs"),
+    "activation": ("crocoddyl::ActivationModelAbstract", "ActivationArgs"),
+    "constraint": ("crocoddyl::ConstraintModelAbstract", "ConstraintArgs"),
+}
 # x-cpp-type values the parser reads: JSON type, number of items, kind.
 CPP_TYPES = {
     "pinocchio::SE3": ("object", None, "pose"),
@@ -552,6 +553,8 @@ def header_path(target, schema):
 def generate_header(target, struct):
     schema = struct.schema
     includes = {f"{BASE_TARGET}/spec.hpp"}
+    if schema.family:
+        includes.add(f"{BASE_TARGET}/build.hpp")
     includes |= {header_path(target, p.ref) for p in struct.properties if p.ref}
     out = [banner(f"{schema.where}.schema.json"), "#pragma once\n\n"]
     out += [f'#include "{include}"\n' for include in sorted(includes)]
@@ -578,6 +581,15 @@ def generate_header(target, struct):
         "      const std::vector<std::string_view>& parent_keys = {});\n"
         "};\n"
     )
+    if schema.family:
+        model, args = FAMILIES[schema.family]
+        out.append(
+            f'\n/// Builds the {schema.family} "{schema.name}". Written by hand, in the\n'
+            f"/// sources of {target}; registered with the type.\n"
+            f"std::shared_ptr<{model}> build(\n"
+            f"    const {schema.struct}& spec, const {LIB}{args}& args,\n"
+            f"    const {LIB}Where& where);\n"
+        )
     out.append(f"\n}}  // namespace {identifier(target)}\n")
     return "".join(out)
 
@@ -663,10 +675,13 @@ def generate_registration(target, structs):
         source.append(f"    {LIB}register_{identifier(BASE_TARGET)}_types();\n")
     for s in structs:
         if s.schema.family:
+            model, args = FAMILIES[s.schema.family]
             source += [
                 f"    {DETAIL}register_type(\n",
                 f'        "{s.schema.family}", "{s.schema.name}",\n',
-                f"        &{DETAIL}parse_as<{s.schema.struct}>);\n",
+                f"        &{DETAIL}parse_as<{s.schema.struct}>,\n",
+                f"        {DETAIL}erase_build<{s.schema.struct}, {model},\n",
+                f"                            {LIB}{args}>(&build));\n",
             ]
     source += ["  });\n}\n", f"\n}}  // namespace {ident}\n"]
     return "".join(header), "".join(source)

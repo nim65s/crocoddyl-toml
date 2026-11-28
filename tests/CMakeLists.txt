@@ -12,6 +12,26 @@ foreach(test version load parse_types registry)
     )
 endforeach()
 
+# Building models, on example-robot-data's panda.
+find_package(example-robot-data REQUIRED)
+add_library(test_robot STATIC robot.cpp)
+# As src/build/actuation.cpp, for ActuationModelFloatingBase.
+set_source_files_properties(robot.cpp PROPERTIES COMPILE_DEFINITIONS NDEBUG)
+target_link_libraries(
+    test_robot
+    PUBLIC
+        ${PROJECT_NAME}::${PROJECT_NAME}
+        example-robot-data::example-robot-data
+)
+foreach(test build build_types)
+    add_unit_test(${test} ${test}.cpp)
+    target_link_libraries(${test} PRIVATE test_robot doctest::doctest)
+    target_compile_definitions(
+        ${test}
+        PRIVATE TEST_FILES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/files"
+    )
+endforeach()
+
 # The generator alone, on sample schemas, and its determinism.
 add_test(
     NAME generator

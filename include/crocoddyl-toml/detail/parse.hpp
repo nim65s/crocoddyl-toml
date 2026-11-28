@@ -1,17 +1,20 @@
 #pragma once
 
-// Reading functions and the type registry, for the generated parsers only.
+// Reading functions and the type registry, for the generated code only.
 
 #include <any>
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <initializer_list>
 #include <limits>
 #include <map>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "crocoddyl-toml/build.hpp"
 #include "crocoddyl-toml/errors.hpp"
 #include "crocoddyl-toml/spec.hpp"
 
@@ -113,6 +116,22 @@ std::any parse_as(const toml::table& table, const KeyPath& path,
   return T::parse(table, path, parent_keys);
 }
 
+/// A build function with its struct in an std::any, as the registry keeps
+/// it.
+template <class Model, class Args>
+using BuildFunction = std::function<std::shared_ptr<Model>(
+    const std::any&, const Args&, const Where&)>;
+
+/// `build`, a type's build function, as the registry keeps it.
+template <class Spec, class Model, class Args>
+std::any erase_build(std::shared_ptr<Model> (*build)(const Spec&, const Args&,
+                                                     const Where&)) {
+  return BuildFunction<Model, Args>(
+      [build](const std::any& spec, const Args& args, const Where& where) {
+        return build(std::any_cast<const Spec&>(spec), args, where);
+      });
+}
+
 /// The families, fixed: libraries add types, never families.
 inline constexpr std::array<std::string_view, 6> kFamilies = {
     "dynamics", "integrator", "actuation",
@@ -121,6 +140,10 @@ inline constexpr std::array<std::string_view, 6> kFamilies = {
 /// Adds a type to the registry. Throws std::logic_error if `family` is not
 /// one of kFamilies or already has a type of that name.
 void register_type(std::string_view family, std::string_view type,
-                   ParseFunction parse);
+                   ParseFunction parse, std::any build);
+
+/// The build function of a registered type, as erase_build made it. Throws
+/// std::logic_error if the type is not registered.
+const std::any& find_build(std::string_view family, std::string_view type);
 
 }  // namespace crocoddyl_toml::detail

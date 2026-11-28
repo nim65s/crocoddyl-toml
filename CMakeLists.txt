@@ -45,6 +45,7 @@ include(cmake/crocoddyl_toml_add_types.cmake)
 
 # Main Library
 set(${PROJECT_NAME}_HEADERS
+    include/${PROJECT_NAME}/build.hpp
     include/${PROJECT_NAME}/detail/parse.hpp
     include/${PROJECT_NAME}/document.hpp
     include/${PROJECT_NAME}/errors.hpp
@@ -52,7 +53,16 @@ set(${PROJECT_NAME}_HEADERS
     include/${PROJECT_NAME}/version.hpp
 )
 
+# The build functions of the built-in types: one file per family, so that
+# each translation unit includes only its part of crocoddyl.
 set(${PROJECT_NAME}_SOURCES
+    src/build.cpp
+    src/build/activation.cpp
+    src/build/actuation.cpp
+    src/build/constraint.cpp
+    src/build/dynamics.cpp
+    src/build/integrator.cpp
+    src/build/residual.cpp
     src/document.cpp
     src/parse.cpp
     src/toml_impl.cpp
@@ -70,6 +80,14 @@ target_include_directories(
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+# crocoddyl's ActuationModelFloatingBase has members only without NDEBUG
+# (crocoddyl/multibody/actuations/floating-base.hpp), and an extern template:
+# a debug build that creates one from a release crocoddyl gets the library's
+# constructor, our destructor, and crashes. Create it as the library sees it.
+set_source_files_properties(
+    src/build/actuation.cpp
+    PROPERTIES COMPILE_DEFINITIONS NDEBUG
 )
 # toml++ is compiled once, in src/toml_impl.cpp, so that no other translation
 # unit pays for it. Users of the library must see the same setting.
