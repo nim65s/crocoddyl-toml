@@ -23,7 +23,8 @@ std::shared_ptr<crocoddyl::ConstraintModelAbstract> build(
 
 /// -effortLimit <= u <= effortLimit, as Python's ConstraintModelControlLimit.
 /// The last nu joint velocities are the actuated ones (a floating base
-/// comes first).
+/// comes first). Not on the terminal node (T_act = false): it has no control,
+/// so the rows would only add r = 0 to the solver.
 std::shared_ptr<crocoddyl::ConstraintModelAbstract> build(
     const ControlLimitConstraintSpec&, const ConstraintArgs& args,
     const Where& where) {
@@ -38,7 +39,7 @@ std::shared_ptr<crocoddyl::ConstraintModelAbstract> build(
   const Eigen::VectorXd limit = effort.tail(nu);
   return std::make_shared<crocoddyl::ConstraintModelResidual>(
       state, std::make_shared<crocoddyl::ResidualModelControl>(state, args.nu),
-      -limit, limit);
+      -limit, limit, false);
 }
 
 }  // namespace crocoddyl_toml

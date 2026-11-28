@@ -484,11 +484,13 @@ TEST_CASE("constraint control_limit: bounds from effortLimit") {
       "u",
       std::make_shared<crocoddyl::ConstraintModelResidual>(
           kPanda, std::make_shared<crocoddyl::ResidualModelControl>(kPanda, 9),
-          -effort, effort));
-  check_same("constraint control_limit",
-             from_toml("[models.m.constraints.u]\ntype = \"control_limit\"\n",
-                       context_of(kPanda)),
-             hand.model());
+          -effort, effort, false));
+  const auto built =
+      from_toml("[models.m.constraints.u]\ntype = \"control_limit\"\n",
+                context_of(kPanda));
+  check_same("constraint control_limit", built, hand.model());
+  CHECK(built->get_ng() == 9);
+  CHECK(built->get_ng_T() == 0);  // No control on the terminal node.
 
   // With a floating base, the actuated joints are the last nu.
   const auto robot = test::panda(true);
@@ -499,7 +501,7 @@ TEST_CASE("constraint control_limit: bounds from effortLimit") {
       "u",
       std::make_shared<crocoddyl::ConstraintModelResidual>(
           robot, std::make_shared<crocoddyl::ResidualModelControl>(robot, 9),
-          -tail, tail));
+          -tail, tail, false));
   check_same("constraint control_limit (floating base)",
              from_toml("[models.m.constraints.u]\ntype = \"control_limit\"\n",
                        context_of(robot), "{ type = \"euler\" }",
