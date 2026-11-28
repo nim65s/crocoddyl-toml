@@ -3,6 +3,7 @@
 // Reading functions and the type registry, for the generated parsers only.
 
 #include <any>
+#include <array>
 #include <cstddef>
 #include <initializer_list>
 #include <limits>
@@ -112,8 +113,13 @@ std::any parse_as(const toml::table& table, const KeyPath& path,
   return T::parse(table, path, parent_keys);
 }
 
-/// Adds a type to the registry. Throws std::logic_error if `family` already
-/// has a type of that name.
+/// The families, fixed: libraries add types, never families.
+inline constexpr std::array<std::string_view, 6> kFamilies = {
+    "dynamics", "integrator", "actuation",
+    "residual", "activation", "constraint"};
+
+/// Adds a type to the registry. Throws std::logic_error if `family` is not
+/// one of kFamilies or already has a type of that name.
 void register_type(std::string_view family, std::string_view type,
                    ParseFunction parse);
 

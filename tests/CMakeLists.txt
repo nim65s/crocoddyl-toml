@@ -20,6 +20,20 @@ add_test(
         ${CMAKE_CURRENT_SOURCE_DIR}/generator
 )
 
+# crocoddyl_toml_add_types rejects a family that is not one of the fixed ones.
+add_test(
+    NAME cmake_rejects_unknown_family
+    COMMAND
+        ${CMAKE_COMMAND} -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/cmake/unknown_family.cmake
+)
+set_tests_properties(
+    cmake_rejects_unknown_family
+    PROPERTIES
+        PASS_REGULAR_EXPRESSION
+            "crocoddyl_toml_add_types: unknown family \"friction\""
+)
+
 # The editor schema accepts the test files and rejects an unknown key, as
 # taplo (Even Better TOML) reads it.
 find_program(TAPLO taplo)

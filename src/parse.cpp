@@ -326,6 +326,13 @@ TypedSpec default_typed(const toml::table& parent, std::string_view family,
 
 void register_type(std::string_view family, std::string_view type,
                    ParseFunction parse) {
+  if (std::find(kFamilies.begin(), kFamilies.end(), family) ==
+      kFamilies.end()) {
+    const std::vector<std::string> names(kFamilies.begin(), kFamilies.end());
+    throw std::logic_error("crocoddyl-toml: unknown family \"" +
+                           std::string(family) +
+                           "\" (families: " + join(names) + ")");
+  }
   Registry& r = registry();
   std::lock_guard<std::mutex> lock(r.mutex);
   auto& types = r.families[std::string(family)];

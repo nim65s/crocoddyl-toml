@@ -22,6 +22,15 @@ TEST_CASE("a name registered twice throws") {
       std::logic_error);
 }
 
+TEST_CASE("the families are fixed") {
+  CHECK_THROWS_WITH_AS(
+      detail::register_type("friction", "cone",
+                            &detail::parse_as<StateResidualSpec>),
+      "crocoddyl-toml: unknown family \"friction\" (families: dynamics, "
+      "integrator, actuation, residual, activation, constraint)",
+      std::logic_error);
+}
+
 TEST_CASE("files read the types registered so far") {
   const std::string text =
       "format = 1\n"

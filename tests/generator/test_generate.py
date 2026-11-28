@@ -237,6 +237,13 @@ class Errors(Temp):
             "invalid default",
         )
 
+    def test_families_are_fixed(self):
+        self.check(
+            self.schema(),
+            "unknown family 'friction' (families: dynamics, integrator, ",
+            family="friction",
+        )
+
     def test_x_cpp_type(self):
         self.check(
             self.schema(x={"type": "array", "x-cpp-type": "Eigen::Vector3d"}),

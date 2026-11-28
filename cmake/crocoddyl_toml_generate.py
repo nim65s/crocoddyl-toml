@@ -55,6 +55,15 @@ KEYWORDS = {
     "x-family",
 }
 SIZES = {"nx", "ndx", "nv", "nu", "nr"}
+# Fixed: a library adds types to these families, never new families.
+FAMILIES = (
+    "dynamics",
+    "integrator",
+    "actuation",
+    "residual",
+    "activation",
+    "constraint",
+)
 # x-cpp-type values the parser reads: JSON type, number of items, kind.
 CPP_TYPES = {
     "pinocchio::SE3": ("object", None, "pose"),
@@ -84,9 +93,12 @@ class Schema:
         if not self.path.name.endswith(".schema.json"):
             self.fail("", "the file name must end with .schema.json")
         self.name = self.path.name[: -len(".schema.json")]
-        for what, value in (("family", family), ("name", self.name)):
-            if value and not re.fullmatch(r"[a-z][a-z0-9_]*", value):
-                self.fail("", f"{what} {value!r} is not snake_case")
+        if family and family not in FAMILIES:
+            self.fail(
+                "", f"unknown family {family!r} (families: {', '.join(FAMILIES)})"
+            )
+        if not re.fullmatch(r"[a-z][a-z0-9_]*", self.name):
+            self.fail("", f"name {self.name!r} is not snake_case")
         try:
             self.data = json.loads(self.path.read_text())
         except (OSError, ValueError) as error:
