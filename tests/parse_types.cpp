@@ -383,6 +383,47 @@ TEST_CASE("constraint control_limit") {
         "keys: active, type)");
 }
 
+TEST_CASE("nan is rejected wherever a number is expected; inf is not") {
+  const std::string c = "[models.m.costs.c]\n";
+  const std::string state = "residual = { type = \"state\" }\n";
+  // A number, an item of a vector, a broadcast scalar.
+  CHECK(error_of(c + "weight = nan\n" + state) ==
+        "test.toml:6:10: models.m.costs.c.weight: expected a number, got nan");
+  CHECK(error_of(c + "residual = { type = \"state\", xref = [1, -nan] }\n") ==
+        "test.toml:6:41: models.m.costs.c.residual.xref[1]: expected a "
+        "number, got nan");
+  CHECK(
+      error_of(c + state +
+               "activation = { type = \"weighted_quad\", weights = nan }\n") ==
+      "test.toml:7:50: models.m.costs.c.activation.weights: expected a "
+      "number, got nan");
+  // A quaternion, a pose, a twist.
+  CHECK(error_of(c + "residual = { type = \"frame_rotation\", frame = \"t\", "
+                     "quaternion = [0, 0, 0, nan] }\n") ==
+        "test.toml:6:75: models.m.costs.c.residual.quaternion[3]: expected a "
+        "number, got nan");
+  CHECK(error_of(c + "residual = { type = \"frame_placement\", frame = \"t\", "
+                     "pose = { translation = [nan, 0, 0] } }\n") ==
+        "test.toml:6:77: models.m.costs.c.residual.pose.translation[0]: "
+        "expected a number, got nan");
+  CHECK(error_of(c + "residual = { type = \"frame_velocity\", frame = \"t\", "
+                     "twist = [0, 0, 0, 0, 0, nan] }\n") ==
+        "test.toml:6:76: models.m.costs.c.residual.twist[5]: expected a "
+        "number, got nan");
+  // Bounds and the time step.
+  CHECK(error_of("[models.m.constraints.k]\n" + state + "upper = nan\n") ==
+        "test.toml:7:9: models.m.constraints.k.upper: expected a number, got "
+        "nan");
+  CHECK(error_of("[problem]\nnodes = [{ model = \"m\", count = 1, dt = nan }]\n"
+                 "terminal = \"m\"\n") ==
+        "test.toml:6:41: problem.nodes[0].dt: expected a number, got nan");
+
+  const auto bounds = constraint(state + "lower = -inf\nupper = [inf, 1]\n")
+                          .constraint.as<ResidualConstraintSpec>();
+  CHECK(std::get<double>(bounds.lower) == -kInf);
+  CHECK(vector(bounds.upper) == values({kInf, 1}));
+}
+
 TEST_CASE("every key of every type, from one file") {
   const Document doc = load_file(TEST_FILES_DIR "/all_keys.toml");
   const ModelSpec& m = doc.models.at("m");

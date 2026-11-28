@@ -194,6 +194,11 @@ class Errors(Temp):
             self.schema(x={"type": "string", "enum": ["a"], "default": "b"}),
             "invalid default",
         )
+        # JSON has no nan, but Python's json reads NaN.
+        for nan in ("nan", float("nan")):
+            self.check(
+                self.schema(x={"type": "number", "default": nan}), "invalid default"
+            )
         required = self.schema(x={"type": "number", "default": 1})
         required["required"] = ["x"]
         self.check(required, "a required key cannot have a default")

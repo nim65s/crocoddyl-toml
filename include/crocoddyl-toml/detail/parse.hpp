@@ -41,7 +41,7 @@ const toml::node& require(const toml::table& table, std::string_view key,
 const toml::table& read_table(const toml::node& node, const KeyPath& path);
 const toml::array& read_array(const toml::node& node, const KeyPath& path,
                               std::size_t min_items, std::size_t max_items);
-/// A float or an integer, at or above `minimum`.
+/// A float or an integer, at or above `minimum`; inf and -inf, not nan.
 double read_number(const toml::node& node, const KeyPath& path,
                    const Minimum& minimum = {});
 int read_integer(const toml::node& node, const KeyPath& path,

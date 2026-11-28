@@ -79,8 +79,7 @@ std::string values(std::size_t n) {
 /// integer".
 void check_minimum(double value, const Minimum& minimum, const toml::node& node,
                    const KeyPath& path, std::string_view what) {
-  if (minimum.exclusive ? !(value <= minimum.value)
-                        : !(value < minimum.value)) {
+  if (minimum.exclusive ? value > minimum.value : value >= minimum.value) {
     return;
   }
   std::ostringstream message;
@@ -192,6 +191,9 @@ double read_number(const toml::node& node, const KeyPath& path,
   } else {
     expected(node, path, "a number");
   }
+  // inf and -inf are bounds; nan is no number.
+  if (std::isnan(number))
+    fail(node.source(), path, "expected a number, got nan");
   check_minimum(number, minimum, node, path, "a number");
   return number;
 }
