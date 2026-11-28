@@ -43,6 +43,19 @@ if(TAPLO)
         taplo_rejects_unknown_key
         PROPERTIES PASS_REGULAR_EXPRESSION "unknown_key\\.toml:10:39"
     )
+    # The lower bounds: weight, weights' items, count and dt, in this order.
+    add_test(
+        NAME taplo_rejects_below_minimum
+        COMMAND
+            ${TAPLO} check --schema ${schema}
+            ${CMAKE_CURRENT_SOURCE_DIR}/files/below_minimum.toml
+    )
+    set_tests_properties(
+        taplo_rejects_below_minimum
+        PROPERTIES
+            PASS_REGULAR_EXPRESSION
+                "toml:10:10.*less than the minimum of 0.*toml:12:14.*toml:15:32.*less than the minimum of 1.*toml:15:40.*less than or equal to the minimum of 0"
+    )
 else()
     message(STATUS "taplo not found: the editor schema is not checked")
 endif()

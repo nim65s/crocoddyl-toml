@@ -75,6 +75,20 @@ std::string values(std::size_t n) {
   return std::to_string(n) + (n == 1 ? " value" : " values");
 }
 
+/// Throws if `value` is below `minimum`; `what` is "a number" or "an
+/// integer".
+void check_minimum(double value, const Minimum& minimum, const toml::node& node,
+                   const KeyPath& path, std::string_view what) {
+  if (minimum.exclusive ? !(value <= minimum.value)
+                        : !(value < minimum.value)) {
+    return;
+  }
+  std::ostringstream message;
+  message << "expected " << what << (minimum.exclusive ? " > " : " >= ")
+          << minimum.value << ", got " << value;
+  fail(node.source(), path, message.str());
+}
+
 std::string join(const std::vector<std::string>& items) {
   std::string out;
   for (const std::string& item : items) {
@@ -167,22 +181,31 @@ const toml::array& read_array(const toml::node& node, const KeyPath& path,
   return array;
 }
 
-double read_number(const toml::node& node, const KeyPath& path) {
+double read_number(const toml::node& node, const KeyPath& path,
+                   const Minimum& minimum) {
+  double number = 0.0;
   // A JSON Schema "number" includes integers: `weight = 1` is valid.
-  if (const auto* value = node.as_floating_point()) return value->get();
-  if (const auto* value = node.as_integer()) {
-    return static_cast<double>(value->get());
+  if (const auto* value = node.as_floating_point()) {
+    number = value->get();
+  } else if (const auto* value = node.as_integer()) {
+    number = static_cast<double>(value->get());
+  } else {
+    expected(node, path, "a number");
   }
-  expected(node, path, "a number");
+  check_minimum(number, minimum, node, path, "a number");
+  return number;
 }
 
-int read_integer(const toml::node& node, const KeyPath& path) {
+int read_integer(const toml::node& node, const KeyPath& path,
+                 const Minimum& minimum) {
   const auto* value = node.as_integer();
   if (value == nullptr) expected(node, path, "an integer");
   if (value->get() < std::numeric_limits<int>::min() ||
       value->get() > std::numeric_limits<int>::max()) {
     fail(node.source(), path, "integer out of range");
   }
+  check_minimum(static_cast<double>(value->get()), minimum, node, path,
+                "an integer");
   return static_cast<int>(value->get());
 }
 
@@ -212,19 +235,21 @@ std::string read_enum(const toml::node& node, const KeyPath& path,
 }
 
 Eigen::VectorXd read_vector(const toml::node& node, const KeyPath& path,
-                            std::size_t min_items, std::size_t max_items) {
+                            std::size_t min_items, std::size_t max_items,
+                            const Minimum& minimum) {
   const toml::array& array = read_array(node, path, min_items, max_items);
   Eigen::VectorXd vector(static_cast<Eigen::Index>(array.size()));
   for (std::size_t i = 0; i < array.size(); ++i) {
-    vector[static_cast<Eigen::Index>(i)] = read_number(array[i], path[i]);
+    vector[static_cast<Eigen::Index>(i)] =
+        read_number(array[i], path[i], minimum);
   }
   return vector;
 }
 
 std::variant<double, Eigen::VectorXd> read_scalar_or_vector(
-    const toml::node& node, const KeyPath& path) {
-  if (node.is_array()) return read_vector(node, path);
-  if (node.is_number()) return read_number(node, path);
+    const toml::node& node, const KeyPath& path, const Minimum& minimum) {
+  if (node.is_array()) return read_vector(node, path, 0, kUnbounded, minimum);
+  if (node.is_number()) return read_number(node, path, minimum);
   expected(node, path, "a number or an array of numbers");
 }
 

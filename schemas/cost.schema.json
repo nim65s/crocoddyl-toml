@@ -5,6 +5,7 @@
     "weight": {
       "description": "Weight of the cost item.",
       "type": "number",
+      "minimum": 0,
       "default": 1.0
     },
     "active": {

@@ -6,7 +6,8 @@
       "description": "Weights, one per residual component; a scalar is broadcast.",
       "type": "array",
       "items": {
-        "type": "number"
+        "type": "number",
+        "minimum": 0
       },
       "x-size": "nr",
       "x-scalar-broadcast": true

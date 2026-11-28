@@ -104,6 +104,21 @@ class Downstream(Temp):
         self.assertIn('read_vector(node, path / "frames", 2, 2)', source)
         self.assertIn('read_enum(*node, path / "mode", {"fast", "exact"})', source)
 
+    def test_lower_bounds_are_checked_on_load(self):
+        self.run_sample()
+        source = (self.dir / "src/residual/distance.cpp").read_text()
+        minimum = "crocoddyl_toml::detail::Minimum"
+        self.assertIn(
+            f'read_number(*node, path / "margin", {minimum}{{0.0, true}})', source
+        )
+        self.assertIn(
+            f'read_integer(*node, path / "steps", {minimum}{{1.0, false}})', source
+        )
+        self.assertIn(
+            f'read_scalar_or_vector(*node, path / "gains", {minimum}{{0.0, false}})',
+            source,
+        )
+
     def test_registration_registers_the_built_ins_first(self):
         self.run_sample()
         source = (self.dir / "src/types.cpp").read_text()
@@ -121,6 +136,12 @@ class Downstream(Temp):
         ]
         self.assertIn("#/definitions/residual.distance", residuals)
         self.assertIn("#/definitions/residual.state", residuals)
+        distance = schema["definitions"]["residual.distance"]["properties"]
+        self.assertEqual(distance["margin"]["exclusiveMinimum"], 0)
+        self.assertEqual(distance["steps"]["minimum"], 1)
+        # A broadcast scalar and each item of the array are bounded.
+        self.assertEqual(distance["gains"]["minimum"], 0)
+        self.assertEqual(distance["gains"]["items"]["minimum"], 0)
         # Only its own types are generated.
         self.assertFalse((self.dir / "src/residual/state.cpp").exists())
 
@@ -147,8 +168,8 @@ class Errors(Temp):
 
     def test_unknown_keyword(self):
         self.check(
-            self.schema(x={"type": "number", "minimum": 0}),
-            "properties.x: keyword 'minimum' is not in the supported subset",
+            self.schema(x={"type": "number", "maximum": 0}),
+            "properties.x: keyword 'maximum' is not in the supported subset",
         )
 
     def test_additional_properties_must_be_false(self):
@@ -176,6 +197,40 @@ class Errors(Temp):
         required = self.schema(x={"type": "number", "default": 1})
         required["required"] = ["x"]
         self.check(required, "a required key cannot have a default")
+
+    def test_lower_bounds(self):
+        number = {"type": "number"}
+        self.check(
+            self.schema(x={**number, "minimum": 0, "exclusiveMinimum": 0}),
+            "minimum and exclusiveMinimum exclude each other",
+        )
+        self.check(
+            self.schema(x={**number, "minimum": "0"}),
+            "properties.x: minimum must be a finite number",
+        )
+        self.check(
+            self.schema(x={"type": "string", "minimum": 0}),
+            "minimum not allowed here",
+        )
+        self.check(
+            self.schema(x={**number, "exclusiveMinimum": 0, "default": 0}),
+            "invalid default",
+        )
+        array = {"type": "array", "x-size": "nr"}
+        self.check(
+            self.schema(x={**array, "items": number, "minimum": 0}),
+            "minimum not allowed here",
+        )
+        self.check(
+            self.schema(x={**array, "items": {**number, "maximum": 1}}),
+            "items must be",
+        )
+        self.check(
+            self.schema(
+                x={**array, "items": {**number, "minimum": 0}, "default": [1, -1]}
+            ),
+            "invalid default",
+        )
 
     def test_x_cpp_type(self):
         self.check(

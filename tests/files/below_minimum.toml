@@ -1,0 +1,16 @@
+# Values below the schemas' lower bounds: a negative weight and dt = 0.
+
+format = 1
+
+[models.m]
+dynamics = {type = "free_fwd"}
+integrator = {type = "euler"}
+
+[models.m.costs.c]
+weight = -1.0
+residual = {type = "state"}
+activation = {type = "weighted_quad", weights = [1.0, -1.0]}
+
+[problem]
+nodes = [{model = "m", count = 0, dt = 0.0}]
+terminal = "m"

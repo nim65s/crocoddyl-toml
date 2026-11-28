@@ -19,6 +19,13 @@ namespace crocoddyl_toml::detail {
 inline constexpr std::size_t kUnbounded =
     std::numeric_limits<std::size_t>::max();
 
+/// A lower bound (schema `minimum` or `exclusiveMinimum`). The default lets
+/// every number through.
+struct Minimum {
+  double value = -std::numeric_limits<double>::infinity();
+  bool exclusive = false;
+};
+
 /// Throws ParseError "file:line:col: path: message", at `source`.
 [[noreturn]] void fail(const toml::source_region& source, const KeyPath& path,
                        std::string_view message);
@@ -34,19 +41,23 @@ const toml::node& require(const toml::table& table, std::string_view key,
 const toml::table& read_table(const toml::node& node, const KeyPath& path);
 const toml::array& read_array(const toml::node& node, const KeyPath& path,
                               std::size_t min_items, std::size_t max_items);
-/// A float or an integer.
-double read_number(const toml::node& node, const KeyPath& path);
-int read_integer(const toml::node& node, const KeyPath& path);
+/// A float or an integer, at or above `minimum`.
+double read_number(const toml::node& node, const KeyPath& path,
+                   const Minimum& minimum = {});
+int read_integer(const toml::node& node, const KeyPath& path,
+                 const Minimum& minimum = {});
 bool read_boolean(const toml::node& node, const KeyPath& path);
 std::string read_string(const toml::node& node, const KeyPath& path);
 std::string read_enum(const toml::node& node, const KeyPath& path,
                       std::initializer_list<std::string_view> values);
+/// `minimum` applies to each item.
 Eigen::VectorXd read_vector(const toml::node& node, const KeyPath& path,
                             std::size_t min_items = 0,
-                            std::size_t max_items = kUnbounded);
+                            std::size_t max_items = kUnbounded,
+                            const Minimum& minimum = {});
 /// A number (to broadcast once the size is known) or an array of numbers.
 std::variant<double, Eigen::VectorXd> read_scalar_or_vector(
-    const toml::node& node, const KeyPath& path);
+    const toml::node& node, const KeyPath& path, const Minimum& minimum = {});
 /// [x, y, z, w], a unit quaternion.
 Eigen::Quaterniond read_quaternion(const toml::node& node, const KeyPath& path);
 /// [vx, vy, vz, wx, wy, wz].

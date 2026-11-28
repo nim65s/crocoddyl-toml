@@ -44,6 +44,8 @@ KEYWORDS = {
     "items",
     "minItems",
     "maxItems",
+    "minimum",
+    "exclusiveMinimum",
     "description",
     "additionalProperties",
     "$ref",
@@ -65,6 +67,8 @@ INFINITIES = {
     "-inf": "-std::numeric_limits<double>::infinity()",
 }
 NUMBER_ITEMS = {"type": "number"}
+# Lower bounds, on a number or integer, or on the items of a number array.
+BOUNDS = {"minimum", "exclusiveMinimum"}
 
 
 class SchemaError(Exception):
@@ -162,6 +166,7 @@ class Property:
         if required and "default" in data:
             self.fail("a required key cannot have a default")
         self.ref = None
+        self.minimum = None
         self.kind = self.classify(schemas)
         if "default" in data and not self.default_is_valid(data["default"]):
             self.fail(f"invalid default {json.dumps(data['default'])}")
@@ -203,6 +208,11 @@ class Property:
             return "map"
         if kind == "array":
             return self.classify_array(schemas)
+        if kind in ("number", "integer"):
+            self.allow(common | BOUNDS)
+            self.minimum = self.read_minimum(data, self.key_path)
+            self.cpp = "double" if kind == "number" else "int"
+            return kind
         if kind == "string":
             self.allow(common | {"enum"})
             enum = data.get("enum", ["-"])
@@ -210,11 +220,10 @@ class Property:
                 self.fail("enum must be a non-empty list of strings")
             self.cpp = "std::string"
             return "string"
-        self.allow(common)
-        cpp = {"number": "double", "integer": "int", "boolean": "bool"}.get(kind)
-        if cpp is None:
+        if kind != "boolean":
             self.fail(f"unsupported type {kind!r}")
-        self.cpp = cpp
+        self.allow(common)
+        self.cpp = "bool"
         return kind
 
     def classify_cpp_type(self, cpp_type, kind):
@@ -264,8 +273,16 @@ class Property:
             self.cpp = f"std::vector<{self.ref.struct}>"
             self.bounds()
             return "list"
-        if items != NUMBER_ITEMS:
-            self.fail('items must be {"type": "number"} or {"$ref": ...}')
+        if not (
+            isinstance(items, dict)
+            and items.get("type") == "number"
+            and set(items) <= {"type"} | BOUNDS
+        ):
+            self.fail(
+                'items must be {"type": "number"} (with minimum or '
+                'exclusiveMinimum) or {"$ref": ...}'
+            )
+        self.minimum = self.read_minimum(items, f"{self.key_path}.items")
         self.allow(
             {"type", "description", "default", "items", "minItems", "maxItems"}
             | {"x-size", "x-scalar-broadcast"}
@@ -283,6 +300,28 @@ class Property:
             return "broadcast"
         self.cpp = "Eigen::VectorXd"
         return "vector"
+
+    def read_minimum(self, data, key_path):
+        """(value, exclusive) from minimum or exclusiveMinimum, or None."""
+        given = [key for key in ("minimum", "exclusiveMinimum") if key in data]
+        if not given:
+            return None
+        if len(given) > 1:
+            self.schema.fail(
+                key_path, "minimum and exclusiveMinimum exclude each other"
+            )
+        value = data[given[0]]
+        if not is_number(value):
+            self.schema.fail(key_path, f"{given[0]} must be a finite number")
+        return value, given[0] == "exclusiveMinimum"
+
+    def above_minimum(self, value):
+        """Whether a number (or "inf", "-inf") satisfies the lower bound."""
+        if self.minimum is None:
+            return True
+        bound, exclusive = self.minimum
+        # float() also reads the defaults "inf" and "-inf".
+        return float(value) > bound if exclusive else float(value) >= bound
 
     def bounds(self):
         values = tuple(self.data.get(key) for key in ("minItems", "maxItems"))
@@ -316,7 +355,11 @@ class Property:
             "map": lambda v: v == {},
             "typed": lambda v: isinstance(v, dict) and list(v) == ["type"],
         }.get(self.kind)
-        return check is not None and check(value)
+        if check is None or not check(value):
+            return False
+        return all(
+            map(self.above_minimum, value if isinstance(value, list) else [value])
+        )
 
     # --- C++ ---
 
@@ -370,10 +413,19 @@ class Property:
                 if high is None
                 else f", {low or 0}, {high}"
             )
+        minimum = ""
+        if self.minimum is not None:
+            value, exclusive = self.minimum
+            minimum = (
+                f", {DETAIL}Minimum{{{cpp_double(value)}, "
+                f"{'true' if exclusive else 'false'}}}"
+            )
         if kind == "list":
             return f"{DETAIL}read_list<{self.ref.struct}>({node}, {path}{bounds})"
         if kind == "vector":
-            return f"{DETAIL}read_vector({node}, {path}{bounds})"
+            if minimum and not bounds:
+                bounds = f", 0, {DETAIL}kUnbounded"
+            return f"{DETAIL}read_vector({node}, {path}{bounds}{minimum})"
         if kind == "string" and "enum" in self.data:
             values = ", ".join(cpp_string(v) for v in self.data["enum"])
             return f"{DETAIL}read_enum({node}, {path}, {{{values}}})"
@@ -387,7 +439,7 @@ class Property:
             "motion": "read_motion",
             "pose": "read_pose",
         }[kind]
-        return f"{DETAIL}{function}({node}, {path})"
+        return f"{DETAIL}{function}({node}, {path}{minimum})"
 
 
 def resolve(prop, ref, schemas):
@@ -635,11 +687,15 @@ def editor_property(prop):
     elif kind in ("vector", "broadcast", "quaternion", "motion"):
         # taplo reads TOML's inf and nan as null: a number may be null.
         out["type"] = ["array", "number", "null"] if kind == "broadcast" else "array"
-        out["items"] = {"type": ["number", "null"]}
+        out["items"] = {"type": ["number", "null"], **editor_minimum(prop)}
+        if kind == "broadcast":
+            out.update(editor_minimum(prop))
     elif kind == "number":
         out["type"] = ["number", "null"]
+        out.update(editor_minimum(prop))
     else:
         out["type"] = data["type"]
+        out.update(editor_minimum(prop))
     for key in (
         "enum",
         "minItems",
@@ -651,6 +707,14 @@ def editor_property(prop):
         if key in data:
             out[key] = data[key]
     return out
+
+
+def editor_minimum(prop):
+    """The lower bound of a key, or of its items, as JSON Schema writes it."""
+    if prop.minimum is None:
+        return {}
+    value, exclusive = prop.minimum
+    return {"exclusiveMinimum" if exclusive else "minimum": value}
 
 
 def editor_object(struct, type_property=None):

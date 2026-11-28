@@ -14,7 +14,8 @@
     "margin": {
       "description": "Safety margin, in meters.",
       "type": "number",
-      "default": 0.01
+      "default": 0.01,
+      "exclusiveMinimum": 0
     },
     "scale": {
       "description": "Optional scale.",
@@ -23,7 +24,8 @@
     "steps": {
       "description": "Number of steps.",
       "type": "integer",
-      "default": 3
+      "default": 3,
+      "minimum": 1
     },
     "mode": {
       "description": "Mode.",
@@ -38,7 +40,8 @@
       "description": "Gains, one per residual component.",
       "type": "array",
       "items": {
-        "type": "number"
+        "type": "number",
+        "minimum": 0
       },
       "x-size": "nr",
       "x-scalar-broadcast": true,

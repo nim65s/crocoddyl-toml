@@ -8,11 +8,13 @@
     },
     "count": {
       "description": "Number of nodes.",
-      "type": "integer"
+      "type": "integer",
+      "minimum": 1
     },
     "dt": {
       "description": "Time step of each node, in seconds.",
-      "type": "number"
+      "type": "number",
+      "exclusiveMinimum": 0
     }
   },
   "required": [

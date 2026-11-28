@@ -199,6 +199,18 @@ TEST_CASE("problem") {
         "test.toml:5:1: problem.terminal: missing mandatory key");
   CHECK(error_of(problem + "nodes = [{ model = \"m\", dt = 0.1 }]\n") ==
         "test.toml:6:10: problem.nodes[0].count: missing mandatory key");
+  CHECK(error_of(problem + "nodes = [{ model = \"m\", count = 0, dt = 0.1 }]\n"
+                           "terminal = \"m\"\n") ==
+        "test.toml:6:33: problem.nodes[0].count: expected an integer >= 1, "
+        "got 0");
+  CHECK(error_of(problem + "nodes = [{ model = \"m\", count = 1, dt = 0 }]\n"
+                           "terminal = \"m\"\n") ==
+        "test.toml:6:41: problem.nodes[0].dt: expected a number > 0, got 0");
+  CHECK(error_of(problem +
+                 "nodes = [{ model = \"m\", count = 1, dt = -0.01 }]\n"
+                 "terminal = \"m\"\n") ==
+        "test.toml:6:41: problem.nodes[0].dt: expected a number > 0, got "
+        "-0.01");
   // Integers are numbers: dt = 1 is one second.
   const Document doc = load_string(
       problem +

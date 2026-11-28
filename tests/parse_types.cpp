@@ -140,6 +140,18 @@ TEST_CASE("cost item: weight, active, residual, activation") {
   CHECK(cost("{ type = \"state\" }", "weight = 3\n").weight == 3.0);
 }
 
+TEST_CASE("cost item: weight >= 0") {
+  CHECK(cost("{ type = \"state\" }", "weight = 0\n").weight == 0.0);
+  CHECK(error_of("[models.m.costs.c]\nweight = -0.5\n"
+                 "residual = { type = \"state\" }\n") ==
+        "test.toml:6:10: models.m.costs.c.weight: expected a number >= 0, "
+        "got -0.5");
+  CHECK(error_of("[models.m.costs.c]\nweight = -inf\n"
+                 "residual = { type = \"state\" }\n") ==
+        "test.toml:6:10: models.m.costs.c.weight: expected a number >= 0, "
+        "got -inf");
+}
+
 TEST_CASE("residual state: xref") {
   CHECK_FALSE(residual<StateResidualSpec>("{ type = \"state\" }").xref);
   const auto spec =
@@ -301,6 +313,23 @@ TEST_CASE("activation weighted_quad: weights, a scalar or a vector") {
                  "\"1\" }\n") ==
         "test.toml:7:50: models.m.costs.c.activation.weights: expected a "
         "number or an array of numbers, got a string");
+}
+
+TEST_CASE("activation weighted_quad: weights >= 0, scalar or each item") {
+  const std::string head =
+      "[models.m.costs.c]\nresidual = { type = \"state\" }\n"
+      "activation = { type = \"weighted_quad\", weights = ";
+  CHECK(error_of(head + "-1 }\n") ==
+        "test.toml:7:50: models.m.costs.c.activation.weights: expected a "
+        "number >= 0, got -1");
+  CHECK(error_of(head + "[1, 0, -2] }\n") ==
+        "test.toml:7:57: models.m.costs.c.activation.weights[2]: expected a "
+        "number >= 0, got -2");
+  const auto zero = cost("{ type = \"state\" }",
+                         "activation = { type = \"weighted_quad\", weights = "
+                         "[0, inf] }\n")
+                        .activation.as<WeightedQuadActivationSpec>();
+  CHECK(vector(zero.weights) == values({0, kInf}));
 }
 
 TEST_CASE("constraint item: active, and the residual type by default") {
