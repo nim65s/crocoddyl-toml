@@ -17,7 +17,7 @@
   <depend>pinocchio</depend>
   <depend>eigen</depend>
   <depend>python3</depend>
-  <test_depend>example-robot-data</test_depend>
+  <test_depend>example_robot_descriptions</test_depend>
   <!-- No rosdep key exists for toml++ (libtomlplusplus-dev, absent on Ubuntu
        22.04) and doctest (doctest-dev): CI installs them by hand. -->
 
